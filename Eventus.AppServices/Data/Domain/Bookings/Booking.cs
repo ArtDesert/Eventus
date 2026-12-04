@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using Eventus.AppServices.Data.Domain.Events;
 using Eventus.AppServices.Data.Enums.Bookings;
 using Eventus.AppServices.Exceptions;
 
@@ -6,23 +6,27 @@ namespace Eventus.AppServices.Data.Domain.Bookings;
 
 public class Booking
 {
-    public Guid Id { get; }
+    public Guid Id { get; private set; }
 
-    public Guid EventId { get; }
+    public Guid EventId { get; private set; }
 
-    public BookingStatus Status { get; }
+    public BookingStatus Status { get; private set; }
 
-    public DateTime CreatedAt { get; }
+    public DateTime CreatedAt { get; private set; }
 
-    public DateTime? ProcessedAt { get; }
+    public DateTime? ProcessedAt { get; private set; }
 
-    private Booking(Guid id, Guid eventId, BookingStatus status, DateTime createdAt, DateTime? processedAt)
+    public Event Event { get; private set; } = null!;
+
+    /// <summary>
+    /// Constructor for EF Core.
+    /// </summary>
+    private Booking()
     {
-        if (!Enum.IsDefined(status) || status == BookingStatus.Unknown)
-        {
-            throw new DomainValidationException("Booking has an incorrect status.", nameof(Status));
-        }
+    }
 
+    public Booking(Guid id, Guid eventId)
+    {
         if (id == Guid.Empty)
         {
             throw new DomainValidationException("Booking id is default.", nameof(Id));
@@ -35,47 +39,40 @@ public class Booking
 
         Id = id;
         EventId = eventId;
-        Status = status;
-        CreatedAt = createdAt;
-        ProcessedAt = processedAt;
+        Status = BookingStatus.Pending;
+        CreatedAt = DateTime.UtcNow;
     }
 
-    public Booking(Guid id, Guid eventId) :
-        this(id, eventId, BookingStatus.Pending, DateTime.UtcNow, null)
-    {
-    }
-
-    public Booking Confirm()
-    {
-        if (Status == BookingStatus.Pending)
-        {
-            return new Booking(Id, EventId, BookingStatus.Confirmed, CreatedAt, DateTime.UtcNow);
-        }
-
-        throw new BookingProcessingException(
-            $"You cannot complete the booking if the status is not pending. Current status is: \'{Status}\'");
-    }
-
-    public Booking Reject()
-    {
-        if (Status == BookingStatus.Pending)
-        {
-            return new Booking(Id, EventId, BookingStatus.Rejected, CreatedAt, DateTime.UtcNow);
-        }
-
-        throw new BookingProcessingException(
-            $"You cannot reject the booking if the status is not pending. Current status is: \'{Status}\'");
-    }
-
-    public bool TryReject([NotNullWhen(true)] out Booking? rejected)
+    public void Confirm()
     {
         if (Status != BookingStatus.Pending)
         {
-            rejected = null;
+            throw new BookingProcessingException(
+                $"You cannot complete the booking if the status is not pending. Current status is: '{Status}'");
+        }
+
+        Status = BookingStatus.Confirmed;
+        ProcessedAt = DateTime.UtcNow;
+    }
+
+    public void Reject()
+    {
+        if (!TryReject())
+        {
+            throw new BookingProcessingException(
+                $"You cannot reject the booking if the status is not pending. Current status is: '{Status}'");
+        }
+    }
+
+    public bool TryReject()
+    {
+        if (Status != BookingStatus.Pending)
+        {
             return false;
         }
 
-        rejected = new Booking(Id, EventId, BookingStatus.Rejected, CreatedAt, DateTime.UtcNow);
+        Status = BookingStatus.Rejected;
+        ProcessedAt = DateTime.UtcNow;
         return true;
     }
 }
