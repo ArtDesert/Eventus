@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Eventus.AppServices.Data.Enums.Bookings;
 using Eventus.AppServices.Exceptions;
 using Eventus.AppServices.Options;
+using Eventus.AppServices.Repositories.Bookings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,7 +12,8 @@ namespace Eventus.AppServices.Services.Bookings;
 
 /// <summary>
 /// Polls the database for pending bookings and confirms them in parallel.
-/// The service is a singleton, so every unit of work gets its own scope (and its own DbContext).
+/// The service is a singleton, so repositories and services (scoped, they share one DbContext)
+/// are resolved from a new scope for every unit of work.
 /// </summary>
 public class BookingConfirmationService(
     ILogger<BookingConfirmationService> logger,
@@ -66,8 +68,8 @@ public class BookingConfirmationService(
     private async Task<IReadOnlyList<Guid>> GetPendingBookingIdsAsync(int limit, CancellationToken token)
     {
         using var scope = scopeFactory.CreateScope();
-        var bookingsService = scope.ServiceProvider.GetRequiredService<IBookingsService>();
-        return await bookingsService.GetPendingBookingIdsAsync(limit, token);
+        var bookingsRepository = scope.ServiceProvider.GetRequiredService<IBookingsRepository>();
+        return await bookingsRepository.GetPendingIdsAsync(limit, token);
     }
 
     private async ValueTask ProcessBookingAsync(Guid bookingId, CancellationToken stoppingToken)
