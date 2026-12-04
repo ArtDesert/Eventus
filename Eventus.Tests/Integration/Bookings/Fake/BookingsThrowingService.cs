@@ -16,11 +16,6 @@ public class BookingsThrowingService : IBookingsService
         throw new InvalidOperationException();
     }
 
-    public Task<IReadOnlyList<Guid>> GetPendingBookingIdsAsync(int limit, CancellationToken token)
-    {
-        throw new InvalidOperationException();
-    }
-
     public Task<BookingResult> ConfirmBookingAsync(Guid bookingId, CancellationToken token)
     {
         throw new InvalidOperationException();
