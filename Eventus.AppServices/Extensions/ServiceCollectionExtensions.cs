@@ -1,3 +1,5 @@
+using Eventus.AppServices.Repositories.Bookings;
+using Eventus.AppServices.Repositories.Events;
 using Eventus.AppServices.Services.Bookings;
 using Eventus.AppServices.Services.Events;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +14,13 @@ public static class ServiceCollectionExtensions
         {
             services.AddScoped<IEventsService, EventsService>();
             services.AddScoped<IBookingsService, BookingsService>();
+            return services;
+        }
+
+        public IServiceCollection AddRepositories()
+        {
+            services.AddScoped<IEventsRepository, EventsRepository>();
+            services.AddScoped<IBookingsRepository, BookingsRepository>();
             return services;
         }
     }

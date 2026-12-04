@@ -16,6 +16,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
                        ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 
+builder.Services.AddRepositories();
 builder.Services.AddAppServices();
 builder.Services.AddHostedService<BookingConfirmationService>();
 builder.Services.AddControllers()
