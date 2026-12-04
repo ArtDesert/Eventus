@@ -1,17 +1,22 @@
 using System.Text.Json.Serialization;
+using Eventus.AppServices.DataAccess;
 using Eventus.AppServices.Extensions;
 using Eventus.AppServices.Options;
 using Eventus.AppServices.Services.Bookings;
 using Eventus.WebApi.Middlewares;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.Configure<BookingProcessingOptions>(
     builder.Configuration.GetSection(nameof(BookingProcessingOptions)));
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+                       ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+
 builder.Services.AddAppServices();
-builder.Services.AddRepositories();
-builder.Services.AddQueues();
 builder.Services.AddHostedService<BookingConfirmationService>();
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -21,6 +26,12 @@ builder.Services.AddControllers()
 builder.Services.AddProblemDetails();
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    dbContext.Database.EnsureCreated();
+}
 
 app.UseMiddleware<GlobalExceptionHandlingMiddleware>();
 app.UseStatusCodePages();

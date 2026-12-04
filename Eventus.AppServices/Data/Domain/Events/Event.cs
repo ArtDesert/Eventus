@@ -1,25 +1,87 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using Eventus.AppServices.Data.Domain.Bookings;
 using Eventus.AppServices.Exceptions;
 
 namespace Eventus.AppServices.Data.Domain.Events;
 
 public class Event
 {
-    public Guid Id { get; }
+    public const int TitleMaxLength = 200;
+    public const int DescriptionMaxLength = 2000;
 
-    public string Title { get; }
+    public Guid Id { get; private set; }
 
-    public string? Description { get; }
+    public string Title { get; private set; }
 
-    public DateTime StartAt { get; }
+    public string? Description { get; private set; }
 
-    public DateTime EndAt { get; }
+    public DateTime StartAt { get; private set; }
 
-    public int TotalSeats { get; }
+    public DateTime EndAt { get; private set; }
 
-    public int AvailableSeats { get; }
+    public int TotalSeats { get; private set; }
 
-    private Event(
+    public int AvailableSeats { get; private set; }
+
+    public ICollection<Booking> Bookings { get; private set; } = new List<Booking>();
+
+    /// <summary>
+    /// Constructor for EF Core.
+    /// </summary>
+    private Event()
+    {
+        Title = null!;
+    }
+
+    public Event(Guid id, string title, string? description, DateTime startAt, DateTime endAt, int totalSeats)
+    {
+        Validate(id, title, description, startAt, endAt, totalSeats, totalSeats);
+
+        Id = id;
+        Title = title;
+        Description = description;
+        StartAt = startAt;
+        EndAt = endAt;
+        TotalSeats = totalSeats;
+        AvailableSeats = totalSeats;
+    }
+
+    public void Update(string title, string? description, DateTime startAt, DateTime endAt)
+    {
+        Validate(Id, title, description, startAt, endAt, TotalSeats, AvailableSeats);
+
+        Title = title;
+        Description = description;
+        StartAt = startAt;
+        EndAt = endAt;
+    }
+
+    public bool TryReserveSeats(int count = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+
+        if (count > AvailableSeats)
+        {
+            return false;
+        }
+
+        AvailableSeats -= count;
+        return true;
+    }
+
+    public void ReleaseSeats(int count = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+
+        if (count > TotalSeats - AvailableSeats)
+        {
+            throw new InvalidOperationException(
+                $"Cannot release {count} seats: only {TotalSeats - AvailableSeats} reserved for event {Id}.");
+        }
+
+        AvailableSeats += count;
+    }
+
+    private static void Validate(
         Guid id,
         string title,
         string? description,
@@ -36,6 +98,18 @@ public class Event
         if (string.IsNullOrWhiteSpace(title))
         {
             throw new DomainValidationException("Title is required.", nameof(Title));
+        }
+
+        if (title.Length > TitleMaxLength)
+        {
+            throw new DomainValidationException(
+                $"Title must not be longer than {TitleMaxLength} characters.", nameof(Title));
+        }
+
+        if (description?.Length > DescriptionMaxLength)
+        {
+            throw new DomainValidationException(
+                $"Description must not be longer than {DescriptionMaxLength} characters.", nameof(Description));
         }
 
         if (startAt == default)
@@ -64,50 +138,5 @@ public class Event
                 "Available count of seats must not be less than zero or more than total count of seats.",
                 nameof(AvailableSeats));
         }
-
-        Id = id;
-        Title = title;
-        Description = description;
-        StartAt = startAt;
-        EndAt = endAt;
-        TotalSeats = totalSeats;
-        AvailableSeats = availableSeats;
-    }
-
-    public Event(Guid id, string title, string? description, DateTime startAt, DateTime endAt, int totalSeats)
-        : this(id, title, description, startAt, endAt, totalSeats, totalSeats)
-    {
-    }
-
-    public Event Update(string title, string? description, DateTime startAt, DateTime endAt)
-    {
-        return new Event(Id, title, description, startAt, endAt, TotalSeats, AvailableSeats);
-    }
-
-    public bool TryReserveSeats([NotNullWhen(true)] out Event? newEvent, int count = 1)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-
-        if (count > AvailableSeats)
-        {
-            newEvent = null;
-            return false;
-        }
-
-        newEvent = new Event(Id, Title, Description, StartAt, EndAt, TotalSeats, AvailableSeats - count);
-        return true;
-    }
-
-    public Event ReleaseSeats(int count = 1)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-
-        if (count > TotalSeats - AvailableSeats)
-        {
-            throw new InvalidOperationException(
-                $"Cannot release {count} seats: only {TotalSeats - AvailableSeats} reserved for event {Id}.");
-        }
-
-        return new Event(Id, Title, Description, StartAt, EndAt, TotalSeats, AvailableSeats + count);
     }
 }
