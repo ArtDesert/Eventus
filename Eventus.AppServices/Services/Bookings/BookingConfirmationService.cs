@@ -21,9 +21,6 @@ public class BookingConfirmationService(
     IOptions<BookingProcessingOptions> bookingProcessingOptions)
     : BackgroundService
 {
-    private static readonly TimeSpan PollingInterval = TimeSpan.FromMilliseconds(100);
-    private const int BatchSizePerWorker = 10;
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("BookingConfirmationService started.");
@@ -31,8 +28,7 @@ public class BookingConfirmationService(
         var options = bookingProcessingOptions.Value;
         var parallelOptions = new ParallelOptions
         {
-            MaxDegreeOfParallelism = options.WorkerCount,
-            CancellationToken = stoppingToken
+            MaxDegreeOfParallelism = options.WorkerCount, CancellationToken = stoppingToken
         };
 
         while (!stoppingToken.IsCancellationRequested)
@@ -40,11 +36,11 @@ public class BookingConfirmationService(
             try
             {
                 var pendingBookingIds = await GetPendingBookingIdsAsync(
-                    options.WorkerCount * BatchSizePerWorker, stoppingToken);
+                    options.WorkerCount * options.BatchSizePerWorker, stoppingToken);
 
                 if (pendingBookingIds.Count == 0)
                 {
-                    await Task.Delay(PollingInterval, stoppingToken);
+                    await Task.Delay(options.PollingIntervalMilliseconds, stoppingToken);
                     continue;
                 }
 
@@ -57,7 +53,7 @@ public class BookingConfirmationService(
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error when polling pending bookings.");
-                await Task.Delay(PollingInterval, stoppingToken)
+                await Task.Delay(options.PollingIntervalMilliseconds, stoppingToken)
                     .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
@@ -78,7 +74,7 @@ public class BookingConfirmationService(
         {
             // Simulation of processing...
             await Task.Delay(
-                TimeSpan.FromMilliseconds(bookingProcessingOptions.Value.BookingProcessingSimulationMilliseconds),
+                TimeSpan.FromMilliseconds(bookingProcessingOptions.Value.ProcessingSimulationMilliseconds),
                 stoppingToken);
 
             using var scope = scopeFactory.CreateScope();
