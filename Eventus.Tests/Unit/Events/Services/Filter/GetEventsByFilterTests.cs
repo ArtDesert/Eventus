@@ -1,16 +1,12 @@
-﻿using Eventus.AppServices.Data.Dto.Events;
 using Eventus.AppServices.Data.Requests.Events;
-using Eventus.AppServices.Repositories.Events;
-using Eventus.Tests.Unit.Events.Repositories.Cases;
-using Eventus.Tests.Unit.Events.Repositories.Data;
-using FluentAssertions;
+using Eventus.AppServices.Services.Events;
+using Eventus.Tests.Unit.Events.Services.Filter.Cases;
+using Eventus.Tests.Unit.Events.Services.Filter.Data;
 
-namespace Eventus.Tests.Unit.Events.Repositories;
+namespace Eventus.Tests.Unit.Events.Services.Filter;
 
-public class GetEventsByFilterTests
+public class GetEventsByFilterTests : InMemoryDbTestsBase
 {
-    private readonly IEventsRepository _repository = new EventsInMemoryRepository(TestEventsData.All);
-
     [Theory]
     [MemberData(nameof(GetEventsByFilterTestCases.FilterByTitleTestCases),
         MemberType = typeof(GetEventsByFilterTestCases))]
@@ -23,13 +19,19 @@ public class GetEventsByFilterTests
     public async Task GetEventsByFilter_ChecksFilteredEventsWithCorrectOrder(
         string _,
         GetEventsByFilterRequest request,
-        PaginatedEventsResult expected)
+        ExpectedEventsPage expected)
     {
         // Arrange
+        await SeedAsync([.. TestEventsData.All]);
+
         // Act
-        var actual = await _repository.GetEventsByFilterAsync(request, CancellationToken.None);
+        var actual = await ExecuteInScopeAsync<IEventsService, Api.Contracts.Dto.Events.PaginatedEventsResultDto>(
+            service => service.GetEventsByFilterAsync(request, Token));
 
         // Assert
-        actual.Should().BeEquivalentTo(expected, options => options.WithStrictOrdering());
+        Assert.Equal(expected.TotalCount, actual.TotalCount);
+        Assert.Equal(request.Page, actual.Page);
+        Assert.Equal(expected.Items.Length, actual.ItemsCount);
+        Assert.Equal(expected.Items.Select(e => e.Id), actual.Items.Select(e => e.Id));
     }
 }

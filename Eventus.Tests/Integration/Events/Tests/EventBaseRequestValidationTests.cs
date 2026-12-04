@@ -2,12 +2,11 @@
 using System.Net.Http.Json;
 using System.Text;
 using Eventus.Api.Contracts.Requests.Events;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Eventus.Tests.Integration.Events.Tests;
 
-public class EventBaseRequestValidationTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class EventBaseRequestValidationTests(EventusWebApplicationFactory factory)
+    : IClassFixture<EventusWebApplicationFactory>
 {
     private readonly HttpClient _client = factory.CreateClient();
 

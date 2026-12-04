@@ -1,9 +1,8 @@
 ﻿using Eventus.AppServices.Data.Domain.Events;
-using Eventus.AppServices.Data.Dto.Events;
 using Eventus.AppServices.Data.Requests.Events;
-using Eventus.Tests.Unit.Events.Repositories.Data;
+using Eventus.Tests.Unit.Events.Services.Filter.Data;
 
-namespace Eventus.Tests.Unit.Events.Repositories.Cases;
+namespace Eventus.Tests.Unit.Events.Services.Filter.Cases;
 
 public class GetEventsByFilterTestCases
 {
@@ -18,7 +17,7 @@ public class GetEventsByFilterTestCases
         TestEventsData.PyrokinesisConcert
     ];
 
-    public static TheoryData<string, GetEventsByFilterRequest, PaginatedEventsResult> FilterByTitleTestCases => new()
+    public static TheoryData<string, GetEventsByFilterRequest, ExpectedEventsPage> FilterByTitleTestCases => new()
     {
         {
             "FilterByTitle_TitleMatchesAtStartOrEnd_ReturnsFilteredEvents",
@@ -28,7 +27,7 @@ public class GetEventsByFilterTestCases
                 null,
                 1,
                 10),
-            new PaginatedEventsResult(3, [
+            new ExpectedEventsPage(3, [
                 TestEventsData.DifficultEvent,
                 TestEventsData.Event23,
                 TestEventsData.SimpleConstEvent
@@ -42,7 +41,7 @@ public class GetEventsByFilterTestCases
                 null,
                 1,
                 10),
-            new PaginatedEventsResult(2, [
+            new ExpectedEventsPage(2, [
                 TestEventsData.HappyNewYear,
                 TestEventsData.TheInternational
             ])
@@ -55,7 +54,7 @@ public class GetEventsByFilterTestCases
                 null,
                 1,
                 10),
-            new PaginatedEventsResult(2, [
+            new ExpectedEventsPage(2, [
                 TestEventsData.SimpleConstEvent,
                 TestEventsData.PyrokinesisConcert
             ])
@@ -68,7 +67,7 @@ public class GetEventsByFilterTestCases
                 null,
                 1,
                 10),
-            new PaginatedEventsResult(7, AllOrderedEvents)
+            new ExpectedEventsPage(7, AllOrderedEvents)
         },
         {
             "FilterByTitle_TitleIsWhiteSpace_ReturnsAllEvents",
@@ -78,11 +77,11 @@ public class GetEventsByFilterTestCases
                 null,
                 1,
                 10),
-            new PaginatedEventsResult(7, AllOrderedEvents)
+            new ExpectedEventsPage(7, AllOrderedEvents)
         },
     };
 
-    public static TheoryData<string, GetEventsByFilterRequest, PaginatedEventsResult> FilterByDatesTestCases => new()
+    public static TheoryData<string, GetEventsByFilterRequest, ExpectedEventsPage> FilterByDatesTestCases => new()
     {
         {
             "FilterByDates_OnlyFromDate_ReturnsFilteredEvents",
@@ -92,7 +91,7 @@ public class GetEventsByFilterTestCases
                 null,
                 1,
                 10),
-            new PaginatedEventsResult(3, [
+            new ExpectedEventsPage(3, [
                 TestEventsData.TheInternational,
                 TestEventsData.BlastSlam,
                 TestEventsData.PyrokinesisConcert
@@ -106,7 +105,7 @@ public class GetEventsByFilterTestCases
                 new DateTime(2025, 1, 1),
                 1,
                 10),
-            new PaginatedEventsResult(2, [
+            new ExpectedEventsPage(2, [
                 TestEventsData.DifficultEvent,
                 TestEventsData.Event23
             ])
@@ -119,7 +118,7 @@ public class GetEventsByFilterTestCases
                 new DateTime(2026, 11, 11),
                 1,
                 10),
-            new PaginatedEventsResult(4, [
+            new ExpectedEventsPage(4, [
                 TestEventsData.SimpleConstEvent,
                 TestEventsData.HappyNewYear,
                 TestEventsData.TheInternational,
@@ -134,7 +133,7 @@ public class GetEventsByFilterTestCases
                 new DateTime(2031, 1, 1),
                 1,
                 10),
-            new PaginatedEventsResult(0, [])
+            new ExpectedEventsPage(0, [])
         },
         {
             "FilterByDates_DatesAreTheSame_ReturnsEmptyResult",
@@ -144,7 +143,7 @@ public class GetEventsByFilterTestCases
                 new DateTime(2026, 1, 1),
                 1,
                 10),
-            new PaginatedEventsResult(0, [])
+            new ExpectedEventsPage(0, [])
         },
         {
             "FilterByDates_DatesAreTheSame_ReturnsFilteredEvents",
@@ -154,11 +153,11 @@ public class GetEventsByFilterTestCases
                 new DateTime(2026, 11, 26),
                 1,
                 10),
-            new PaginatedEventsResult(1, [TestEventsData.PyrokinesisConcert])
+            new ExpectedEventsPage(1, [TestEventsData.PyrokinesisConcert])
         },
     };
 
-    public static TheoryData<string, GetEventsByFilterRequest, PaginatedEventsResult> PaginatedEventsTestCases => new()
+    public static TheoryData<string, GetEventsByFilterRequest, ExpectedEventsPage> PaginatedEventsTestCases => new()
     {
         {
             "PaginatedEvents_PageIs1AndPageSizeIs1_ReturnsCompletePage",
@@ -168,7 +167,7 @@ public class GetEventsByFilterTestCases
                 null,
                 1,
                 1),
-            new PaginatedEventsResult(7, [TestEventsData.DifficultEvent])
+            new ExpectedEventsPage(7, [TestEventsData.DifficultEvent])
         },
         {
             "PaginatedEvents_PageIs3AndPageSizeIs2_ReturnsCompletePage",
@@ -178,7 +177,7 @@ public class GetEventsByFilterTestCases
                 null,
                 3,
                 2),
-            new PaginatedEventsResult(7, [
+            new ExpectedEventsPage(7, [
                 TestEventsData.TheInternational,
                 TestEventsData.BlastSlam
             ])
@@ -191,7 +190,7 @@ public class GetEventsByFilterTestCases
                 null,
                 4,
                 2),
-            new PaginatedEventsResult(7, [TestEventsData.PyrokinesisConcert])
+            new ExpectedEventsPage(7, [TestEventsData.PyrokinesisConcert])
         },
         {
             "PaginatedEvents_ThereAreNoEventsOnPage_ReturnsEmptyResult",
@@ -201,11 +200,11 @@ public class GetEventsByFilterTestCases
                 null,
                 100,
                 100),
-            new PaginatedEventsResult(7, [])
+            new ExpectedEventsPage(7, [])
         },
     };
 
-    public static TheoryData<string, GetEventsByFilterRequest, PaginatedEventsResult> CombinedFilterTestCases =>
+    public static TheoryData<string, GetEventsByFilterRequest, ExpectedEventsPage> CombinedFilterTestCases =>
         new()
         {
             {
@@ -216,7 +215,7 @@ public class GetEventsByFilterTestCases
                     new DateTime(2024, 1, 1),
                     2,
                     1),
-                new PaginatedEventsResult(2, [TestEventsData.Event23])
+                new ExpectedEventsPage(2, [TestEventsData.Event23])
             },
             {
                 "CombinedFilter_ReturnsIncompletePage",
@@ -226,7 +225,7 @@ public class GetEventsByFilterTestCases
                     new DateTime(2026, 11, 11),
                     2,
                     3),
-                new PaginatedEventsResult(5, [
+                new ExpectedEventsPage(5, [
                     TestEventsData.TheInternational,
                     TestEventsData.BlastSlam
                 ])
@@ -239,7 +238,7 @@ public class GetEventsByFilterTestCases
                     new DateTime(1995, 1, 1),
                     5,
                     15),
-                new PaginatedEventsResult(0, [])
+                new ExpectedEventsPage(0, [])
             },
         };
 }

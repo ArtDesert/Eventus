@@ -1,38 +1,64 @@
-﻿using Eventus.Api.Contracts.Dto.Events;
+using Eventus.Api.Contracts.Dto.Events;
 using Eventus.AppServices.Data;
 using Eventus.AppServices.Data.Domain.Events;
 using Eventus.AppServices.Data.Requests.Events;
+using Eventus.AppServices.DataAccess;
 using Eventus.AppServices.Exceptions;
-using Eventus.AppServices.Repositories.Events;
+using Microsoft.EntityFrameworkCore;
 
 namespace Eventus.AppServices.Services.Events;
 
-internal class EventsService(IEventsRepository repository) : IEventsService
+internal sealed class EventsService(AppDbContext dbContext) : IEventsService
 {
     public async Task<PaginatedEventsResultDto> GetEventsByFilterAsync(
         GetEventsByFilterRequest request, CancellationToken token)
     {
-        var result = await repository.GetEventsByFilterAsync(request, token);
+        ArgumentOutOfRangeException.ThrowIfLessThan(request.Page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(request.PageSize, 1);
+
+        var query = dbContext.Events.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(request.Title))
+        {
+            var title = request.Title.ToLower();
+            query = query.Where(e => e.Title.ToLower().Contains(title));
+        }
+
+        if (request.From != null)
+        {
+            query = query.Where(e => e.StartAt >= request.From);
+        }
+
+        if (request.To != null)
+        {
+            query = query.Where(e => e.EndAt <= request.To);
+        }
+
+        var totalCount = await query.CountAsync(token);
+        var items = await query
+            .OrderBy(e => e.StartAt)
+            .ThenBy(e => e.Id)
+            .Skip((request.Page - 1) * request.PageSize)
+            .Take(request.PageSize)
+            .ToListAsync(token);
 
         return new PaginatedEventsResultDto
         {
-            TotalCount = result.TotalCount,
-            Items = [.. result.Items.Select(MapToEventDto)],
+            TotalCount = totalCount,
+            Items = [.. items.Select(MapToEventDto)],
             Page = request.Page,
-            ItemsCount = result.Items.Length,
+            ItemsCount = items.Count,
         };
     }
 
     public async Task<EventDto> GetEventByIdAsync(Guid id, CancellationToken token)
     {
-        var result = await repository.GetEventByIdAsync(id, token);
+        var @event = await dbContext.Events
+                         .AsNoTracking()
+                         .FirstOrDefaultAsync(e => e.Id == id, token)
+                     ?? throw new NotFoundException($"Event with ID: {id} not found.");
 
-        if (result == null)
-        {
-            throw new NotFoundException($"Event with ID: {id} not found.");
-        }
-
-        return MapToEventDto(result);
+        return MapToEventDto(@event);
     }
 
     public async Task<EventDto> CreateEventAsync(CreateEventRequest request, CancellationToken token)
@@ -44,8 +70,11 @@ internal class EventsService(IEventsRepository repository) : IEventsService
             request.StartAt,
             request.EndAt,
             request.TotalSeats);
-        var result = await repository.CreateEventAsync(@event, token);
-        return MapToEventDto(result);
+
+        dbContext.Events.Add(@event);
+        await dbContext.SaveChangesAsync(token);
+
+        return MapToEventDto(@event);
     }
 
     public async Task UpdateEventAsync(UpdateEventRequest request, CancellationToken token)
@@ -53,18 +82,11 @@ internal class EventsService(IEventsRepository repository) : IEventsService
         await EventsBookingsSemaphore.Semaphore.WaitAsync(token);
         try
         {
-            var @event = await repository.GetEventByIdAsync(request.Id, token);
-            if (@event == null)
-            {
-                throw new NotFoundException($"Event with ID: {request.Id} not found.");
-            }
+            var @event = await dbContext.Events.FirstOrDefaultAsync(e => e.Id == request.Id, token)
+                         ?? throw new NotFoundException($"Event with ID: {request.Id} not found.");
 
-            var updatedEvent = @event.Update(request.Title, request.Description, request.StartAt, request.EndAt);
-            if (!await repository.TryUpdateEventAsync(@event, updatedEvent, token))
-            {
-                throw new ConcurrentEventModificationException(
-                    $"Event {@event.Id} was modified concurrently.");
-            }
+            @event.Update(request.Title, request.Description, request.StartAt, request.EndAt);
+            await dbContext.SaveChangesAsync(token);
         }
         finally
         {
@@ -77,11 +99,14 @@ internal class EventsService(IEventsRepository repository) : IEventsService
         await EventsBookingsSemaphore.Semaphore.WaitAsync(token);
         try
         {
-            var result = await repository.DeleteEventAsync(id, token);
-            if (!result)
-            {
-                throw new NotFoundException($"Event with ID: {id} not found.");
-            }
+            // Bookings are loaded so that the cascade delete also works for providers without foreign keys.
+            var @event = await dbContext.Events
+                             .Include(e => e.Bookings)
+                             .FirstOrDefaultAsync(e => e.Id == id, token)
+                         ?? throw new NotFoundException($"Event with ID: {id} not found.");
+
+            dbContext.Events.Remove(@event);
+            await dbContext.SaveChangesAsync(token);
         }
         finally
         {

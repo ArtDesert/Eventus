@@ -1,14 +1,13 @@
 ﻿using System.Net.Http.Json;
 using Eventus.AppServices.Services.Events;
 using Eventus.Tests.Integration.Events.Fake;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Eventus.Tests.Integration.Events.Tests;
 
-public class InternalServerErrorProblemDetailsTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class InternalServerErrorProblemDetailsTests(EventusWebApplicationFactory factory)
+    : IClassFixture<EventusWebApplicationFactory>
 {
     private readonly HttpClient _client = factory.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>

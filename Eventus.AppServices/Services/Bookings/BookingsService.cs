@@ -1,66 +1,63 @@
-﻿using System.Diagnostics;
 using Eventus.Api.Contracts.Dto.Bookings;
 using Eventus.AppServices.Data;
 using Eventus.AppServices.Data.Domain.Bookings;
 using Eventus.AppServices.Data.Enums.Bookings;
+using Eventus.AppServices.DataAccess;
 using Eventus.AppServices.Exceptions;
-using Eventus.AppServices.Queues.Bookings;
-using Eventus.AppServices.Repositories.Bookings;
-using Eventus.AppServices.Repositories.Events;
+using Microsoft.EntityFrameworkCore;
 
 namespace Eventus.AppServices.Services.Bookings;
 
-internal class BookingsService(
-    IBookingsRepository bookingsRepository,
-    IEventsRepository eventsRepository,
-    IBookingTaskQueue bookingTaskQueue) : IBookingsService
+internal sealed class BookingsService(AppDbContext dbContext) : IBookingsService
 {
     public async Task<BookingDto> CreateBookingAsync(Guid eventId, CancellationToken token)
     {
-        Booking createdBooking;
         await EventsBookingsSemaphore.Semaphore.WaitAsync(token);
         try
         {
-            // todo Replace with a transaction after switching to the database.
-            var @event = await eventsRepository.GetEventByIdAsync(eventId, token);
-            if (@event == null)
-            {
-                throw new NotFoundException($"Event with ID: {eventId} not found.");
-            }
+            var @event = await dbContext.Events.FirstOrDefaultAsync(e => e.Id == eventId, token)
+                         ?? throw new NotFoundException($"Event with ID: {eventId} not found.");
 
-            if (!@event.TryReserveSeats(out var updated))
+            if (!@event.TryReserveSeats())
             {
                 throw new NoAvailableSeatsException($"No available seats for event {@event.Id}.");
             }
 
-            if (!await eventsRepository.TryUpdateEventAsync(@event, updated, token))
-            {
-                throw new ConcurrentEventModificationException(
-                    $"Event {@event.Id} was modified concurrently.");
-            }
+            var booking = new Booking(Guid.NewGuid(), eventId);
+            dbContext.Bookings.Add(booking);
 
-            // Point of no return: the booking is created even if the request is canceled.
-            createdBooking = await bookingsRepository.CreateBookingAsync(eventId, CancellationToken.None);
-            var task = new BookingTask(Guid.NewGuid(), createdBooking.Id);
-            bookingTaskQueue.Enqueue(task);
+            // Point of no return: the booking and the reserved seat are saved together even if the request is canceled.
+            await dbContext.SaveChangesAsync(CancellationToken.None);
+
+            return MapToBookingDto(booking);
         }
         finally
         {
             EventsBookingsSemaphore.Semaphore.Release();
         }
-
-        return MapToBookingDto(createdBooking);
     }
 
     public async Task<BookingDto> GetBookingByIdAsync(Guid id, CancellationToken token)
     {
-        var booking = await bookingsRepository.GetBookingByIdAsync(id, token);
-        if (booking == null)
-        {
-            throw new NotFoundException($"Booking with ID: {id} not found.");
-        }
+        var booking = await dbContext.Bookings
+                          .AsNoTracking()
+                          .FirstOrDefaultAsync(b => b.Id == id, token)
+                      ?? throw new NotFoundException($"Booking with ID: {id} not found.");
 
         return MapToBookingDto(booking);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetPendingBookingIdsAsync(int limit, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+
+        return await dbContext.Bookings
+            .AsNoTracking()
+            .Where(b => b.Status == BookingStatus.Pending)
+            .OrderBy(b => b.CreatedAt)
+            .Select(b => b.Id)
+            .Take(limit)
+            .ToListAsync(token);
     }
 
     public async Task<BookingResult> ConfirmBookingAsync(Guid bookingId, CancellationToken token)
@@ -68,50 +65,18 @@ internal class BookingsService(
         await EventsBookingsSemaphore.Semaphore.WaitAsync(token);
         try
         {
-            var booking = await bookingsRepository.GetBookingByIdAsync(bookingId, token);
-            if (booking == null)
+            var booking = await dbContext.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId, token)
+                          ?? throw new NotFoundException($"Booking with ID: {bookingId} not found.");
+
+            if (booking.Status != BookingStatus.Pending)
             {
-                throw new NotFoundException($"Booking with ID: {bookingId} not found.");
+                return BookingResult.AlreadyProcessed;
             }
 
-            BookingResult result;
+            booking.Confirm();
+            await dbContext.SaveChangesAsync(token);
 
-            switch (booking.Status)
-            {
-                case BookingStatus.Pending:
-                    {
-                        var @event = await eventsRepository.GetEventByIdAsync(booking.EventId, token);
-                        Booking? updatedBooking;
-                        if (@event == null)
-                        {
-                            updatedBooking = booking.Reject();
-                            result = BookingResult.Rejected;
-                        }
-                        else
-                        {
-                            updatedBooking = booking.Confirm();
-                            result = BookingResult.Confirmed;
-                        }
-
-                        if (!await bookingsRepository.TryUpdateBookingAsync(booking, updatedBooking, token))
-                        {
-                            throw new ConcurrentBookingModificationException(
-                                $"Booking {booking.Id} was modified concurrently.");
-                        }
-
-                        break;
-                    }
-                case BookingStatus.Confirmed or BookingStatus.Rejected:
-                    {
-                        result = BookingResult.AlreadyProcessed;
-                        break;
-                    }
-                default:
-                    throw new UnreachableException(
-                        $"Booking {booking.Id} has an incorrect status {booking.Status}.");
-            }
-
-            return result;
+            return BookingResult.Confirmed;
         }
         finally
         {
@@ -124,26 +89,20 @@ internal class BookingsService(
         await EventsBookingsSemaphore.Semaphore.WaitAsync(token);
         try
         {
-            var booking = await bookingsRepository.GetBookingByIdAsync(bookingId, token);
+            var booking = await dbContext.Bookings
+                .Include(b => b.Event)
+                .FirstOrDefaultAsync(b => b.Id == bookingId, token);
 
-            if (booking == null || !booking.TryReject(out var rejected))
+            // The seat is released only on the transition from Pending, so it cannot be released twice.
+            if (booking == null || !booking.TryReject())
             {
-                // Nothing to reject.
                 return false;
             }
 
-            if (!await bookingsRepository.TryUpdateBookingAsync(booking, rejected, token))
-            {
-                throw new ConcurrentBookingModificationException($"Booking {booking.Id} was modified concurrently.");
-            }
+            booking.Event.ReleaseSeats();
 
-            var @event = await eventsRepository.GetEventByIdAsync(booking.EventId, token);
-            if (@event != null &&
-                !await eventsRepository.TryUpdateEventAsync(@event, @event.ReleaseSeats(), token))
-            {
-                throw new ConcurrentEventModificationException(
-                    $"Event {@event.Id} was modified concurrently.");
-            }
+            // The rejected booking and the released seat are saved in one transaction.
+            await dbContext.SaveChangesAsync(token);
 
             return true;
         }

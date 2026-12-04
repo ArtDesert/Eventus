@@ -1,10 +1,10 @@
 ﻿using Eventus.AppServices.Data.Domain.Events;
 
-namespace Eventus.Tests.Unit.Events.Repositories.Data;
+namespace Eventus.Tests.Unit.Events.Services.Filter.Data;
 
 public static class TestEventsData
 {
-    public static readonly Event TheInternational = new(
+    public static Event TheInternational => new(
         Guid.Parse("5eb5fa1b-79d5-42b7-a190-a6532b5e085a"),
         "The International 2026",
         null,
@@ -12,7 +12,7 @@ public static class TestEventsData
         new DateTime(2026, 08, 23),
         10);
 
-    public static readonly Event BlastSlam = new(
+    public static Event BlastSlam => new(
         Guid.Parse("43c40b54-715e-4151-80e2-17587ed52d08"),
         "BLAST Slam 8",
         "The 8th BLAST Dota 2 Tournament",
@@ -21,7 +21,7 @@ public static class TestEventsData
         10);
 
 
-    public static readonly Event PyrokinesisConcert = new(
+    public static Event PyrokinesisConcert => new(
         Guid.Parse("da3a22e4-655f-4672-aceb-6c5dd183b202"),
         "Pyrokinesis concert",
         "in St. Petersburg",
@@ -30,7 +30,7 @@ public static class TestEventsData
         10);
 
 
-    public static readonly Event SimpleConstEvent = new(
+    public static Event SimpleConstEvent => new(
         Guid.Parse("607e03a0-843a-49d8-af88-e8086a38b839"),
         "Simple const event",
         null,
@@ -39,7 +39,7 @@ public static class TestEventsData
         10);
 
 
-    public static readonly Event HappyNewYear = new(
+    public static Event HappyNewYear => new(
         Guid.Parse("ac954877-3b09-495b-b267-ebac7745e251"),
         "Happy New Year 2026 holiday",
         null,
@@ -47,7 +47,7 @@ public static class TestEventsData
         new DateTime(2026, 1, 12),
         10);
 
-    public static readonly Event Event23 = new(
+    public static Event Event23 => new(
         Guid.Parse("ed2e2773-460e-46e0-95c1-679d5c3da0f5"),
         "Event 23",
         null,
@@ -55,7 +55,7 @@ public static class TestEventsData
         new DateTime(2023, 6, 6),
         10);
 
-    public static readonly Event DifficultEvent = new(
+    public static Event DifficultEvent => new(
         Guid.Parse("ba6f8286-a536-45c0-89a2-d155988c0e93"),
         "Difficult event", null,
         new DateTime(2000, 12, 23),

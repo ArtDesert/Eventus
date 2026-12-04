@@ -1,11 +1,10 @@
 ﻿using System.Net;
 using Eventus.Api.Contracts.Requests.Events;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Eventus.Tests.Integration.Events.Tests;
 
-public class GetEventsByFilterValidationTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class GetEventsByFilterValidationTests(EventusWebApplicationFactory factory)
+    : IClassFixture<EventusWebApplicationFactory>
 {
     private readonly HttpClient _client = factory.CreateClient();
 

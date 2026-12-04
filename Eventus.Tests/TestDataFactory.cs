@@ -46,14 +46,10 @@ public static class TestDataFactory
     public static Guid EventId { get; } = Guid.Parse("696ab98f-8ed7-4882-bd08-253743a18d04");
     public static Guid BookingId { get; } = Guid.Parse("bc1b1f5b-6ba6-423b-85d8-d2c93ee711e5");
 
-    public static Event Event { get; } = new(
-        EventId,
-        "Test",
-        "Description",
-        StartDate,
-        EndDate,
-        10
-    );
+    /// <summary>
+    /// Entities are mutable, so every call returns a new instance.
+    /// </summary>
+    public static Event Event => BuildEvent();
 
     public static Event BuildEvent(
         Guid? eventId = null,
@@ -70,7 +66,10 @@ public static class TestDataFactory
             endAt ?? EndDate,
             totalSeats);
 
-    public static Booking PendingBooking { get; } = new(BookingId, EventId);
+    /// <summary>
+    /// Entities are mutable, so every call returns a new instance.
+    /// </summary>
+    public static Booking PendingBooking => new(BookingId, EventId);
 
     public static async Task<EventDto> CreateAndAssertTestEventAsync(
         HttpClient client, CreateEventRequest request)
