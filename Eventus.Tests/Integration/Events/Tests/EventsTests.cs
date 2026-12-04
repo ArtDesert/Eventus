@@ -3,12 +3,11 @@ using System.Net.Http.Json;
 using Eventus.Api.Contracts.Dto.Events;
 using Eventus.Api.Contracts.Requests.Events;
 using FluentAssertions;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Eventus.Tests.Integration.Events.Tests;
 
-public class EventsTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class EventsTests(EventusWebApplicationFactory factory)
+    : IClassFixture<EventusWebApplicationFactory>
 {
     private readonly HttpClient _client = factory.CreateClient();
 

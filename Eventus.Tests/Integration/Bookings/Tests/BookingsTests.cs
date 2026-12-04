@@ -5,17 +5,13 @@ using Eventus.Api.Contracts.Dto.Events;
 using Eventus.Api.Contracts.Enums.Bookings;
 using Eventus.Api.Contracts.Requests.Events;
 using Eventus.WebApi.Controllers.WebRoutes;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Eventus.Tests.Integration.Bookings.Tests;
 
-public class BookingsTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class BookingsTests(EventusWebApplicationFactory factory)
+    : IClassFixture<EventusWebApplicationFactory>
 {
-    private readonly HttpClient _client = factory
-        .WithWebHostBuilder(b => b.UseEnvironment("Test"))
-        .CreateClient();
+    private readonly HttpClient _client = factory.CreateClient();
 
     private async Task<BookingDto> WaitForBookingProcessingAsync(Guid bookingId, TimeSpan timeout)
     {

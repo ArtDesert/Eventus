@@ -1,4 +1,4 @@
-﻿using Eventus.AppServices.Data.Domain.Bookings;
+using Eventus.AppServices.Data.Domain.Bookings;
 using Eventus.AppServices.Data.Enums.Bookings;
 using Eventus.AppServices.Exceptions;
 
@@ -6,14 +6,28 @@ namespace Eventus.Tests.Unit.Bookings;
 
 public class BookingDomainTests
 {
-    private static void AssertRejectedBooking(Booking previous, Booking? actual)
+    private static Booking BuildConfirmedBooking()
     {
-        Assert.NotNull(actual);
-        Assert.Equal(previous.Id, actual.Id);
-        Assert.Equal(previous.EventId, actual.EventId);
-        Assert.Equal(BookingStatus.Rejected, actual.Status);
-        Assert.Equal(previous.CreatedAt, actual.CreatedAt);
-        Assert.NotNull(actual.ProcessedAt);
+        var booking = TestDataFactory.PendingBooking;
+        booking.Confirm();
+        return booking;
+    }
+
+    private static Booking BuildRejectedBooking()
+    {
+        var booking = TestDataFactory.PendingBooking;
+        booking.Reject();
+        return booking;
+    }
+
+    private static void AssertProcessedBooking(Booking booking, BookingStatus expectedStatus, DateTime createdAt)
+    {
+        Assert.Equal(TestDataFactory.BookingId, booking.Id);
+        Assert.Equal(TestDataFactory.EventId, booking.EventId);
+        Assert.Equal(expectedStatus, booking.Status);
+        Assert.Equal(createdAt, booking.CreatedAt);
+        Assert.NotNull(booking.ProcessedAt);
+        Assert.True(booking.ProcessedAt >= booking.CreatedAt);
     }
 
     public static TheoryData<string, Guid, Guid, string> IncorrectRequests => new()
@@ -28,74 +42,78 @@ public class BookingDomainTests
     public void ConfirmBooking_ConfirmedBooking_ThrowsBookingProcessingException()
     {
         // Arrange
-        var booking = TestDataFactory.PendingBooking;
-        var confirmedBooking = booking.Confirm();
+        var booking = BuildConfirmedBooking();
+        var processedAt = booking.ProcessedAt;
 
         // Act & Assert
-        Assert.Throws<BookingProcessingException>(confirmedBooking.Confirm);
+        Assert.Throws<BookingProcessingException>(booking.Confirm);
+        Assert.Equal(BookingStatus.Confirmed, booking.Status);
+        Assert.Equal(processedAt, booking.ProcessedAt);
     }
 
     [Fact]
     public void ConfirmBooking_RejectedBooking_ThrowsBookingProcessingException()
     {
         // Arrange
-        var booking = TestDataFactory.PendingBooking;
-        var rejectedBooking = booking.Reject();
+        var booking = BuildRejectedBooking();
 
         // Act & Assert
-        Assert.Throws<BookingProcessingException>(rejectedBooking.Confirm);
+        Assert.Throws<BookingProcessingException>(booking.Confirm);
+        Assert.Equal(BookingStatus.Rejected, booking.Status);
     }
 
     [Fact]
     public void RejectBooking_ConfirmedBooking_ThrowsBookingProcessingException()
     {
         // Arrange
-        var booking = TestDataFactory.PendingBooking;
-        var confirmedBooking = booking.Confirm();
+        var booking = BuildConfirmedBooking();
 
         // Act & Assert
-        Assert.Throws<BookingProcessingException>(confirmedBooking.Reject);
+        Assert.Throws<BookingProcessingException>(booking.Reject);
+        Assert.Equal(BookingStatus.Confirmed, booking.Status);
     }
 
     [Fact]
     public void RejectBooking_RejectedBooking_ThrowsBookingProcessingException()
     {
         // Arrange
-        var booking = TestDataFactory.PendingBooking;
-        var rejectedBooking = booking.Reject();
+        var booking = BuildRejectedBooking();
+        var processedAt = booking.ProcessedAt;
 
         // Act & Assert
-        Assert.Throws<BookingProcessingException>(rejectedBooking.Reject);
+        Assert.Throws<BookingProcessingException>(booking.Reject);
+        Assert.Equal(BookingStatus.Rejected, booking.Status);
+        Assert.Equal(processedAt, booking.ProcessedAt);
     }
 
     [Fact]
-    public void TryRejectBooking_ConfirmedBooking_ReturnsFalseAndNull()
+    public void TryRejectBooking_ConfirmedBooking_ReturnsFalseAndKeepsStatus()
     {
         // Arrange
-        var booking = TestDataFactory.PendingBooking;
-        var confirmedBooking = booking.Confirm();
+        var booking = BuildConfirmedBooking();
 
         // Act
-        var isRejected = confirmedBooking.TryReject(out var actual);
+        var isRejected = booking.TryReject();
 
         // Assert
         Assert.False(isRejected);
-        Assert.Null(actual);
+        Assert.Equal(BookingStatus.Confirmed, booking.Status);
     }
 
     [Fact]
-    public void TryRejectBooking_RejectedBooking_ReturnsFalseAndNull()
+    public void TryRejectBooking_RejectedBooking_ReturnsFalseAndKeepsProcessedAt()
     {
         // Arrange
-        var booking = TestDataFactory.PendingBooking;
-        var rejectedBooking = booking.Reject();
+        var booking = BuildRejectedBooking();
+        var processedAt = booking.ProcessedAt;
 
         // Act
-        var isRejected = rejectedBooking.TryReject(out var actual);
+        var isRejected = booking.TryReject();
 
         // Assert
         Assert.False(isRejected);
-        Assert.Null(actual);
+        Assert.Equal(BookingStatus.Rejected, booking.Status);
+        Assert.Equal(processedAt, booking.ProcessedAt);
     }
 
     [Theory]
@@ -116,55 +134,46 @@ public class BookingDomainTests
     #region PositiveCases
 
     [Fact]
-    public void ConfirmBooking_PendingBooking_ReturnsNewConfirmedBooking()
+    public void ConfirmBooking_PendingBooking_ConfirmsBooking()
     {
         // Arrange
         var booking = TestDataFactory.PendingBooking;
-        var oldStatus = booking.Status;
+        var createdAt = booking.CreatedAt;
 
         // Act
-        var actual = booking.Confirm();
+        booking.Confirm();
 
         // Assert
-        Assert.NotNull(actual);
-        Assert.Equal(booking.Id, actual.Id);
-        Assert.Equal(booking.EventId, actual.EventId);
-        Assert.Equal(BookingStatus.Confirmed, actual.Status);
-        Assert.Equal(booking.CreatedAt, actual.CreatedAt);
-        Assert.NotNull(actual.ProcessedAt);
-        Assert.True(actual.ProcessedAt >= actual.CreatedAt);
-        Assert.Equal(oldStatus, booking.Status);
+        AssertProcessedBooking(booking, BookingStatus.Confirmed, createdAt);
     }
 
     [Fact]
-    public void RejectBooking_PendingBooking_ReturnsNewRejectedBooking()
+    public void RejectBooking_PendingBooking_RejectsBooking()
     {
         // Arrange
         var booking = TestDataFactory.PendingBooking;
-        var oldStatus = booking.Status;
+        var createdAt = booking.CreatedAt;
 
         // Act
-        var rejectedBooking = booking.Reject();
+        booking.Reject();
 
         // Assert
-        AssertRejectedBooking(booking, rejectedBooking);
-        Assert.Equal(oldStatus, booking.Status);
+        AssertProcessedBooking(booking, BookingStatus.Rejected, createdAt);
     }
 
     [Fact]
-    public void TryRejectBooking_PendingBooking_ReturnsTrueAndRejectedBooking()
+    public void TryRejectBooking_PendingBooking_ReturnsTrueAndRejectsBooking()
     {
         // Arrange
         var booking = TestDataFactory.PendingBooking;
-        var oldStatus = booking.Status;
+        var createdAt = booking.CreatedAt;
 
         // Act
-        var isRejected = booking.TryReject(out var actual);
+        var isRejected = booking.TryReject();
 
         // Assert
         Assert.True(isRejected);
-        AssertRejectedBooking(booking, actual);
-        Assert.Equal(oldStatus, booking.Status);
+        AssertProcessedBooking(booking, BookingStatus.Rejected, createdAt);
     }
 
     [Fact]
@@ -182,6 +191,7 @@ public class BookingDomainTests
         Assert.Equal(bookingId, actual.Id);
         Assert.Equal(eventId, actual.EventId);
         Assert.Equal(BookingStatus.Pending, actual.Status);
+        Assert.NotEqual(default, actual.CreatedAt);
         Assert.Null(actual.ProcessedAt);
     }
 

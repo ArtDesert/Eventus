@@ -1,4 +1,4 @@
-﻿using Eventus.AppServices.Data.Domain.Events;
+using Eventus.AppServices.Data.Domain.Events;
 using Eventus.AppServices.Exceptions;
 using FluentAssertions;
 
@@ -6,6 +6,9 @@ namespace Eventus.Tests.Unit.Events;
 
 public class EventDomainTests
 {
+    private static readonly string TooLongTitle = new('a', Event.TitleMaxLength + 1);
+    private static readonly string TooLongDescription = new('a', Event.DescriptionMaxLength + 1);
+
     public static TheoryData<string, Guid, string?, string?, DateTime, DateTime, int, string> IncorrectRequests => new()
     {
         {
@@ -19,6 +22,14 @@ public class EventDomainTests
         {
             "TitleIsWhiteSpace", TestDataFactory.EventId, "     ", "Description", TestDataFactory.StartDate,
             TestDataFactory.EndDate, 10, nameof(Event.Title)
+        },
+        {
+            "TitleIsTooLong", TestDataFactory.EventId, TooLongTitle, "Description", TestDataFactory.StartDate,
+            TestDataFactory.EndDate, 10, nameof(Event.Title)
+        },
+        {
+            "DescriptionIsTooLong", TestDataFactory.EventId, "Title", TooLongDescription, TestDataFactory.StartDate,
+            TestDataFactory.EndDate, 10, nameof(Event.Description)
         },
         {
             "StartDateIsDefault", TestDataFactory.EventId, "Title", "Description", default,
@@ -42,14 +53,25 @@ public class EventDomainTests
         }
     };
 
-    public static TheoryData<string, string?, DateTime, DateTime, string> IncorrectUpdateRequests => new()
+    public static TheoryData<string, string?, string?, DateTime, DateTime, string> IncorrectUpdateRequests => new()
     {
-        { "TitleIsNull", null, TestDataFactory.StartDate, TestDataFactory.EndDate, nameof(Event.Title) },
-        { "TitleIsWhiteSpace", "     ", TestDataFactory.StartDate, TestDataFactory.EndDate, nameof(Event.Title) },
-        { "StartDateIsDefault", "Title", default, TestDataFactory.EndDate, nameof(Event.StartAt) },
-        { "EndDateIsDefault", "Title", TestDataFactory.StartDate, default, nameof(Event.EndAt) },
+        { "TitleIsNull", null, "Description", TestDataFactory.StartDate, TestDataFactory.EndDate, nameof(Event.Title) },
         {
-            "StartDateIsMoreThanEndDate", "Title", TestDataFactory.EndDate, TestDataFactory.StartDate,
+            "TitleIsWhiteSpace", "     ", "Description", TestDataFactory.StartDate, TestDataFactory.EndDate,
+            nameof(Event.Title)
+        },
+        {
+            "TitleIsTooLong", TooLongTitle, "Description", TestDataFactory.StartDate, TestDataFactory.EndDate,
+            nameof(Event.Title)
+        },
+        {
+            "DescriptionIsTooLong", "Title", TooLongDescription, TestDataFactory.StartDate, TestDataFactory.EndDate,
+            nameof(Event.Description)
+        },
+        { "StartDateIsDefault", "Title", "Description", default, TestDataFactory.EndDate, nameof(Event.StartAt) },
+        { "EndDateIsDefault", "Title", "Description", TestDataFactory.StartDate, default, nameof(Event.EndAt) },
+        {
+            "StartDateIsMoreThanEndDate", "Title", "Description", TestDataFactory.EndDate, TestDataFactory.StartDate,
             nameof(Event.StartAt)
         }
     };
@@ -65,24 +87,23 @@ public class EventDomainTests
         var sourceEvent = TestDataFactory.Event;
 
         // Act & Assert
-        Assert.Throws<ArgumentOutOfRangeException>(() => sourceEvent.TryReserveSeats(out _, count));
+        Assert.Throws<ArgumentOutOfRangeException>(() => sourceEvent.TryReserveSeats(count));
     }
 
     [InlineData(11, 10)]
     [InlineData(100, 10)]
     [Theory]
-    public void TryReserveSeats_NotEnoughSeatsToReserve_ReturnsFalseAndNull(int count, int totalSeats)
+    public void TryReserveSeats_NotEnoughSeatsToReserve_ReturnsFalseAndKeepsAvailableSeats(int count, int totalSeats)
     {
         // Arrange
         var sourceEvent = TestDataFactory.BuildEvent(totalSeats: totalSeats);
         var oldAvailableSeats = sourceEvent.AvailableSeats;
 
         // Act
-        var isReserved = sourceEvent.TryReserveSeats(out var updatedEvent, count);
+        var isReserved = sourceEvent.TryReserveSeats(count);
 
         // Assert
         Assert.False(isReserved);
-        Assert.Null(updatedEvent);
         Assert.Equal(oldAvailableSeats, sourceEvent.AvailableSeats);
     }
 
@@ -101,15 +122,17 @@ public class EventDomainTests
     [InlineData(3, 4, 10)]
     [InlineData(4, 50, 10)]
     [Theory]
-    public void ReleaseSeats_NotEnoughSeatsToRelease_ThrowsException(
+    public void ReleaseSeats_NotEnoughSeatsToRelease_ThrowsExceptionAndKeepsAvailableSeats(
         int reserveCount, int releaseCount, int totalSeats)
     {
         // Arrange
-        TestDataFactory.BuildEvent(totalSeats: totalSeats).TryReserveSeats(out var sourceEvent, reserveCount);
-        Assert.NotNull(sourceEvent);
+        var sourceEvent = TestDataFactory.BuildEvent(totalSeats: totalSeats);
+        Assert.True(sourceEvent.TryReserveSeats(reserveCount));
+        var oldAvailableSeats = sourceEvent.AvailableSeats;
 
         // Act & Assert
         Assert.Throws<InvalidOperationException>(() => sourceEvent.ReleaseSeats(releaseCount));
+        Assert.Equal(oldAvailableSeats, sourceEvent.AvailableSeats);
     }
 
     [InlineData(1, 10)]
@@ -139,7 +162,8 @@ public class EventDomainTests
     {
         // Arrange
         // Act
-        var exception = Assert.Throws<DomainValidationException>(() => new Event(id, title!, description, startAt, endAt, totalSeats));
+        var exception = Assert.Throws<DomainValidationException>(
+            () => new Event(id, title!, description, startAt, endAt, totalSeats));
 
         // Assert
         Assert.Equal(field, exception.ProblemFieldName);
@@ -147,22 +171,25 @@ public class EventDomainTests
 
     [Theory]
     [MemberData(nameof(IncorrectUpdateRequests))]
-    public void UpdateEvent_IncorrectRequests_ThrowsDomainValidationException(
+    public void UpdateEvent_IncorrectRequests_ThrowsDomainValidationExceptionAndKeepsState(
         string _,
         string? title,
+        string? description,
         DateTime startAt,
         DateTime endAt,
         string field)
     {
         // Arrange
         var sourceEvent = TestDataFactory.BuildEvent(totalSeats: 10);
+        var expected = TestDataFactory.BuildEvent(totalSeats: 10);
 
         // Act
         var exception = Assert.Throws<DomainValidationException>(
-            () => sourceEvent.Update(title!, "Description", startAt, endAt));
+            () => sourceEvent.Update(title!, description, startAt, endAt));
 
         // Assert
         Assert.Equal(field, exception.ProblemFieldName);
+        sourceEvent.Should().BeEquivalentTo(expected);
     }
 
     #endregion
@@ -172,42 +199,38 @@ public class EventDomainTests
     [InlineData(1, 10)]
     [InlineData(10, 10)]
     [Theory]
-    public void TryReserveSeats_EnoughSeatsToReserve_ReturnsTrueAndUpdatedEvent(int count, int totalSeats)
+    public void TryReserveSeats_EnoughSeatsToReserve_ReturnsTrueAndDecreasesAvailableSeats(int count, int totalSeats)
     {
         // Arrange
         var sourceEvent = TestDataFactory.BuildEvent(totalSeats: totalSeats);
-        var oldAvailableSeats = sourceEvent.AvailableSeats;
+        var expected = TestDataFactory.BuildEvent(totalSeats: totalSeats);
 
         // Act
-        var isReserved = sourceEvent.TryReserveSeats(out var updatedEvent, count);
+        var isReserved = sourceEvent.TryReserveSeats(count);
 
         // Assert
         Assert.True(isReserved);
-        Assert.NotNull(updatedEvent);
-        updatedEvent.Should().BeEquivalentTo(sourceEvent, o => o.Excluding(x => x.AvailableSeats));
-        Assert.Equal(sourceEvent.AvailableSeats - count, updatedEvent.AvailableSeats);
-        Assert.Equal(oldAvailableSeats, sourceEvent.AvailableSeats);
+        Assert.Equal(totalSeats - count, sourceEvent.AvailableSeats);
+        sourceEvent.Should().BeEquivalentTo(expected, o => o.Excluding(x => x.AvailableSeats));
     }
 
     [InlineData(3, 1, 10)]
     [InlineData(5, 5, 10)]
     [Theory]
-    public void ReleaseSeats_EnoughSeatsToRelease_ReturnsUpdatedEvent(
+    public void ReleaseSeats_EnoughSeatsToRelease_IncreasesAvailableSeats(
         int reserveCount, int releaseCount, int totalSeats)
     {
         // Arrange
-        TestDataFactory.BuildEvent(totalSeats: totalSeats).TryReserveSeats(out var sourceEvent, reserveCount);
-        Assert.NotNull(sourceEvent);
+        var sourceEvent = TestDataFactory.BuildEvent(totalSeats: totalSeats);
+        Assert.True(sourceEvent.TryReserveSeats(reserveCount));
         var oldAvailableSeats = sourceEvent.AvailableSeats;
 
         // Act
-        var updatedEvent = sourceEvent.ReleaseSeats(releaseCount);
+        sourceEvent.ReleaseSeats(releaseCount);
 
         // Assert
-        Assert.NotNull(updatedEvent);
-        updatedEvent.Should().BeEquivalentTo(sourceEvent, o => o.Excluding(x => x.AvailableSeats));
-        Assert.Equal(sourceEvent.AvailableSeats + releaseCount, updatedEvent.AvailableSeats);
-        Assert.Equal(oldAvailableSeats, sourceEvent.AvailableSeats);
+        Assert.Equal(oldAvailableSeats + releaseCount, sourceEvent.AvailableSeats);
+        Assert.Equal(totalSeats, sourceEvent.TotalSeats);
     }
 
     [Fact]
@@ -233,33 +256,31 @@ public class EventDomainTests
         Assert.Equal(endAt, actual.EndAt);
         Assert.Equal(totalSeats, actual.TotalSeats);
         Assert.Equal(totalSeats, actual.AvailableSeats);
+        Assert.Empty(actual.Bookings);
     }
 
     [Fact]
-    public void UpdateEvent_CorrectRequest_ReturnsUpdatedEvent()
+    public void UpdateEvent_CorrectRequest_UpdatesEvent()
     {
         // Arrange
         var sourceEvent = TestDataFactory.BuildEvent(totalSeats: 10);
-        var oldTitle = sourceEvent.Title;
+        var id = sourceEvent.Id;
         const string title = "New title";
         const string description = "New description";
         var startAt = TestDataFactory.StartDate.AddDays(1);
         var endAt = TestDataFactory.EndDate.AddDays(1);
 
         // Act
-        var actual = sourceEvent.Update(title, description, startAt, endAt);
+        sourceEvent.Update(title, description, startAt, endAt);
 
         // Assert
-        Assert.NotNull(actual);
-        Assert.NotSame(sourceEvent, actual);
-        Assert.Equal(sourceEvent.Id, actual.Id);
-        Assert.Equal(title, actual.Title);
-        Assert.Equal(description, actual.Description);
-        Assert.Equal(startAt, actual.StartAt);
-        Assert.Equal(endAt, actual.EndAt);
-        Assert.Equal(sourceEvent.TotalSeats, actual.TotalSeats);
-        Assert.Equal(sourceEvent.AvailableSeats, actual.AvailableSeats);
-        Assert.Equal(oldTitle, sourceEvent.Title);
+        Assert.Equal(id, sourceEvent.Id);
+        Assert.Equal(title, sourceEvent.Title);
+        Assert.Equal(description, sourceEvent.Description);
+        Assert.Equal(startAt, sourceEvent.StartAt);
+        Assert.Equal(endAt, sourceEvent.EndAt);
+        Assert.Equal(10, sourceEvent.TotalSeats);
+        Assert.Equal(10, sourceEvent.AvailableSeats);
     }
 
     [InlineData(1, 10)]
@@ -268,15 +289,15 @@ public class EventDomainTests
     public void UpdateEvent_EventWithReservedSeats_PreservesAvailableSeats(int reserveCount, int totalSeats)
     {
         // Arrange
-        TestDataFactory.BuildEvent(totalSeats: totalSeats).TryReserveSeats(out var sourceEvent, reserveCount);
-        Assert.NotNull(sourceEvent);
+        var sourceEvent = TestDataFactory.BuildEvent(totalSeats: totalSeats);
+        Assert.True(sourceEvent.TryReserveSeats(reserveCount));
 
         // Act
-        var actual = sourceEvent.Update("New title", null, sourceEvent.StartAt, sourceEvent.EndAt);
+        sourceEvent.Update("New title", null, sourceEvent.StartAt, sourceEvent.EndAt);
 
         // Assert
-        Assert.Equal(totalSeats, actual.TotalSeats);
-        Assert.Equal(totalSeats - reserveCount, actual.AvailableSeats);
+        Assert.Equal(totalSeats, sourceEvent.TotalSeats);
+        Assert.Equal(totalSeats - reserveCount, sourceEvent.AvailableSeats);
     }
 
     #endregion

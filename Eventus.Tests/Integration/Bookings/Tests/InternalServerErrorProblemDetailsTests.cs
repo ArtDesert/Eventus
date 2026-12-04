@@ -1,13 +1,12 @@
 ﻿using Eventus.AppServices.Services.Bookings;
 using Eventus.Tests.Integration.Bookings.Fake;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Eventus.Tests.Integration.Bookings.Tests;
 
-public class InternalServerErrorProblemDetailsTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class InternalServerErrorProblemDetailsTests(EventusWebApplicationFactory factory)
+    : IClassFixture<EventusWebApplicationFactory>
 {
     private readonly HttpClient _client = factory.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
