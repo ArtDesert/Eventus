@@ -22,6 +22,7 @@ public abstract class InMemoryDbTestsBase : IAsyncDisposable
 
         var services = new ServiceCollection();
         services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(dbName));
+        services.AddRepositories();
         services.AddAppServices();
 
         _serviceProvider = services.BuildServiceProvider(validateScopes: true);

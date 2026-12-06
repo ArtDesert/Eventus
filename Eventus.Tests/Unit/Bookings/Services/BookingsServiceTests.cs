@@ -21,10 +21,6 @@ public class BookingsServiceTests : InMemoryDbTestsBase
     private Task<BookingResult> ConfirmBookingAsync(Guid bookingId) =>
         ExecuteInScopeAsync<IBookingsService, BookingResult>(service => service.ConfirmBookingAsync(bookingId, Token));
 
-    private Task<IReadOnlyList<Guid>> GetPendingBookingIdsAsync(int limit = 100) =>
-        ExecuteInScopeAsync<IBookingsService, IReadOnlyList<Guid>>(
-            service => service.GetPendingBookingIdsAsync(limit, Token));
-
     private async Task<int> GetAvailableSeatsAsync(Guid eventId)
     {
         var @event = await FindEventAsync(eventId);
@@ -135,7 +131,6 @@ public class BookingsServiceTests : InMemoryDbTestsBase
 
         var saved = await GetBookingAsync(booking.Id);
         Assert.Equal(ContractBookingStatus.Pending, saved.Status);
-        Assert.Contains(booking.Id, await GetPendingBookingIdsAsync());
     }
 
     [Fact]
@@ -170,44 +165,6 @@ public class BookingsServiceTests : InMemoryDbTestsBase
         Assert.Equal(0, await GetAvailableSeatsAsync(@event.Id));
         Assert.Distinct(bookings.Select(b => b.Id));
         Assert.Equal(totalSeats, await CountBookingsAsync(@event.Id));
-    }
-
-    [Fact]
-    public async Task GetPendingBookingIds_DifferentStatuses_ReturnsOnlyPendingBookings()
-    {
-        // Arrange
-        const int totalSeats = 10;
-        var @event = await CreateEventAsync(totalSeats);
-        var pending = await CreateBookingAsync(@event.Id);
-        var confirmed = await CreateBookingAsync(@event.Id);
-        var rejected = await CreateBookingAsync(@event.Id);
-        await ConfirmBookingAsync(confirmed.Id);
-        await RejectBookingAsync(rejected.Id);
-
-        // Act
-        var actual = await GetPendingBookingIdsAsync();
-
-        // Assert
-        Assert.Equal([pending.Id], actual);
-    }
-
-    [Fact]
-    public async Task GetPendingBookingIds_LimitIsLessThanPendingCount_ReturnsOldestBookings()
-    {
-        // Arrange
-        const int totalSeats = 10;
-        var @event = await CreateEventAsync(totalSeats);
-        var first = await CreateBookingAsync(@event.Id);
-        await Task.Delay(10);
-        var second = await CreateBookingAsync(@event.Id);
-        await Task.Delay(10);
-        await CreateBookingAsync(@event.Id);
-
-        // Act
-        var actual = await GetPendingBookingIdsAsync(limit: 2);
-
-        // Assert
-        Assert.Equal([first.Id, second.Id], actual);
     }
 
     [Fact]

@@ -2,20 +2,22 @@ using Eventus.Api.Contracts.Dto.Bookings;
 using Eventus.AppServices.Data;
 using Eventus.AppServices.Data.Domain.Bookings;
 using Eventus.AppServices.Data.Enums.Bookings;
-using Eventus.AppServices.DataAccess;
 using Eventus.AppServices.Exceptions;
-using Microsoft.EntityFrameworkCore;
+using Eventus.AppServices.Repositories.Bookings;
+using Eventus.AppServices.Repositories.Events;
 
 namespace Eventus.AppServices.Services.Bookings;
 
-internal sealed class BookingsService(AppDbContext dbContext) : IBookingsService
+internal sealed class BookingsService(
+    IBookingsRepository bookingsRepository,
+    IEventsRepository eventsRepository) : IBookingsService
 {
     public async Task<BookingDto> CreateBookingAsync(Guid eventId, CancellationToken token)
     {
         await EventsBookingsSemaphore.Semaphore.WaitAsync(token);
         try
         {
-            var @event = await dbContext.Events.FirstOrDefaultAsync(e => e.Id == eventId, token)
+            var @event = await eventsRepository.GetByIdAsync(eventId, token)
                          ?? throw new NotFoundException($"Event with ID: {eventId} not found.");
 
             if (!@event.TryReserveSeats())
@@ -24,10 +26,10 @@ internal sealed class BookingsService(AppDbContext dbContext) : IBookingsService
             }
 
             var booking = new Booking(Guid.NewGuid(), eventId);
-            dbContext.Bookings.Add(booking);
 
-            // Point of no return: the booking and the reserved seat are saved together even if the request is canceled.
-            await dbContext.SaveChangesAsync(CancellationToken.None);
+            // The booking and the reserved seat are saved in one transaction.
+            // Point of no return: they are saved even if the request is canceled.
+            await bookingsRepository.CreateAsync(booking, CancellationToken.None);
 
             return MapToBookingDto(booking);
         }
@@ -39,25 +41,10 @@ internal sealed class BookingsService(AppDbContext dbContext) : IBookingsService
 
     public async Task<BookingDto> GetBookingByIdAsync(Guid id, CancellationToken token)
     {
-        var booking = await dbContext.Bookings
-                          .AsNoTracking()
-                          .FirstOrDefaultAsync(b => b.Id == id, token)
+        var booking = await bookingsRepository.GetByIdAsync(id, token)
                       ?? throw new NotFoundException($"Booking with ID: {id} not found.");
 
         return MapToBookingDto(booking);
-    }
-
-    public async Task<IReadOnlyList<Guid>> GetPendingBookingIdsAsync(int limit, CancellationToken token)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
-
-        return await dbContext.Bookings
-            .AsNoTracking()
-            .Where(b => b.Status == BookingStatus.Pending)
-            .OrderBy(b => b.CreatedAt)
-            .Select(b => b.Id)
-            .Take(limit)
-            .ToListAsync(token);
     }
 
     public async Task<BookingResult> ConfirmBookingAsync(Guid bookingId, CancellationToken token)
@@ -65,7 +52,7 @@ internal sealed class BookingsService(AppDbContext dbContext) : IBookingsService
         await EventsBookingsSemaphore.Semaphore.WaitAsync(token);
         try
         {
-            var booking = await dbContext.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId, token)
+            var booking = await bookingsRepository.GetByIdAsync(bookingId, token)
                           ?? throw new NotFoundException($"Booking with ID: {bookingId} not found.");
 
             if (booking.Status != BookingStatus.Pending)
@@ -74,7 +61,7 @@ internal sealed class BookingsService(AppDbContext dbContext) : IBookingsService
             }
 
             booking.Confirm();
-            await dbContext.SaveChangesAsync(token);
+            await bookingsRepository.UpdateAsync(booking, token);
 
             return BookingResult.Confirmed;
         }
@@ -89,9 +76,7 @@ internal sealed class BookingsService(AppDbContext dbContext) : IBookingsService
         await EventsBookingsSemaphore.Semaphore.WaitAsync(token);
         try
         {
-            var booking = await dbContext.Bookings
-                .Include(b => b.Event)
-                .FirstOrDefaultAsync(b => b.Id == bookingId, token);
+            var booking = await bookingsRepository.GetByIdAsync(bookingId, token);
 
             // The seat is released only on the transition from Pending, so it cannot be released twice.
             if (booking == null || !booking.TryReject())
@@ -99,10 +84,13 @@ internal sealed class BookingsService(AppDbContext dbContext) : IBookingsService
                 return false;
             }
 
-            booking.Event.ReleaseSeats();
+            // The event cannot be missing: bookings are deleted together with their event.
+            var @event = await eventsRepository.GetByIdAsync(booking.EventId, token)
+                         ?? throw new NotFoundException($"Event with ID: {booking.EventId} not found.");
+            @event.ReleaseSeats();
 
             // The rejected booking and the released seat are saved in one transaction.
-            await dbContext.SaveChangesAsync(token);
+            await bookingsRepository.UpdateAsync(booking, token);
 
             return true;
         }

@@ -9,8 +9,6 @@ public interface IBookingsService
 
     Task<BookingDto> GetBookingByIdAsync(Guid id, CancellationToken token);
 
-    Task<IReadOnlyList<Guid>> GetPendingBookingIdsAsync(int limit, CancellationToken token);
-
     Task<BookingResult> ConfirmBookingAsync(Guid bookingId, CancellationToken token);
 
     Task<bool> RejectBookingAsync(Guid bookingId, CancellationToken token);
