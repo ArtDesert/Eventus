@@ -46,7 +46,7 @@ internal sealed class EventsRepository(AppDbContext dbContext) : IEventsReposito
     public Task<Event?> GetByIdAsync(Guid id, CancellationToken token) =>
         dbContext.Events.FirstOrDefaultAsync(e => e.Id == id, token);
 
-    public async Task AddAsync(Event @event, CancellationToken token)
+    public async Task CreateAsync(Event @event, CancellationToken token)
     {
         dbContext.Events.Add(@event);
         await dbContext.SaveChangesAsync(token);

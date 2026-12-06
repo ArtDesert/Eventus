@@ -29,7 +29,7 @@ internal sealed class BookingsService(
 
             // The booking and the reserved seat are saved in one transaction.
             // Point of no return: they are saved even if the request is canceled.
-            await bookingsRepository.AddAsync(booking, CancellationToken.None);
+            await bookingsRepository.CreateAsync(booking, CancellationToken.None);
 
             return MapToBookingDto(booking);
         }
