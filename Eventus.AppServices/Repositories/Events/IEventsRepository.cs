@@ -13,7 +13,7 @@ public interface IEventsRepository
     /// </summary>
     Task<Event?> GetByIdAsync(Guid id, CancellationToken token);
 
-    Task AddAsync(Event @event, CancellationToken token);
+    Task CreateAsync(Event @event, CancellationToken token);
 
     Task UpdateAsync(Event @event, CancellationToken token);
 

@@ -23,7 +23,7 @@ internal sealed class BookingsRepository(AppDbContext dbContext) : IBookingsRepo
             .ToListAsync(token);
     }
 
-    public async Task AddAsync(Booking booking, CancellationToken token)
+    public async Task CreateAsync(Booking booking, CancellationToken token)
     {
         dbContext.Bookings.Add(booking);
         await dbContext.SaveChangesAsync(token);

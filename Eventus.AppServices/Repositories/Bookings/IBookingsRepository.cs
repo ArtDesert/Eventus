@@ -18,7 +18,7 @@ public interface IBookingsRepository
     /// Adds the booking. All tracked changes of the scope (e.g. the reserved seat of the event)
     /// are saved together with it in one transaction.
     /// </summary>
-    Task AddAsync(Booking booking, CancellationToken token);
+    Task CreateAsync(Booking booking, CancellationToken token);
 
     /// <summary>
     /// Updates the booking. All tracked changes of the scope (e.g. the released seat of the event)

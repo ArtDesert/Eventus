@@ -41,7 +41,7 @@ internal sealed class EventsService(IEventsRepository eventsRepository) : IEvent
             request.EndAt,
             request.TotalSeats);
 
-        await eventsRepository.AddAsync(@event, token);
+        await eventsRepository.CreateAsync(@event, token);
 
         return MapToEventDto(@event);
     }
