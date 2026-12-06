@@ -28,7 +28,8 @@ public class BookingConfirmationService(
         var options = bookingProcessingOptions.Value;
         var parallelOptions = new ParallelOptions
         {
-            MaxDegreeOfParallelism = options.WorkerCount, CancellationToken = stoppingToken
+            MaxDegreeOfParallelism = options.WorkerCount,
+            CancellationToken = stoppingToken
         };
 
         while (!stoppingToken.IsCancellationRequested)

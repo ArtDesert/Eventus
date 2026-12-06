@@ -11,6 +11,6 @@ public class PostgresFixture : IAsyncLifetime
     public string ConnectionString => _container.GetConnectionString();
 
     public Task InitializeAsync() => _container.StartAsync();
-    
+
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();
 }
